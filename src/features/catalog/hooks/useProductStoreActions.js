@@ -1,21 +1,24 @@
 import { ORDERS_STORAGE_KEY, PRODUCTS_STORAGE_KEY } from "./productStoreStorage";
-
-const useProductStoreActions = ({
-  products,
-  setProducts,
-  wishlist,
-  setWishlist,
-  cart,
+import {
   setCart,
-  orders,
-  ordersError,
   setOrders,
   setOrdersError,
+  setProducts,
   setToastMessage,
+  setWishlist,
+} from "../productStoreSlice";
+
+const useProductStoreActions = ({
+  dispatch,
+  products,
+  wishlist,
+  cart,
+  orders,
+  ordersError,
 }) => {
   const saveProducts = (nextProducts) => {
     localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(nextProducts));
-    setProducts(nextProducts);
+    dispatch(setProducts(nextProducts));
   };
 
   const addProduct = (productData) => {
@@ -26,7 +29,7 @@ const useProductStoreActions = ({
       ) + 1;
     const newProduct = { ...productData, id: nextId };
     saveProducts([...products, newProduct]);
-    setToastMessage(`${newProduct.title} added to products`);
+    dispatch(setToastMessage(`${newProduct.title} added to products`));
     return newProduct;
   };
 
@@ -48,17 +51,21 @@ const useProductStoreActions = ({
         product.id === productId ? updatedProduct : product,
       ),
     );
-    setWishlist((items) =>
-      items.map((item) =>
-        item.id === productId ? { ...item, ...updatedProduct } : item,
+    dispatch(
+      setWishlist(
+        wishlist.map((item) =>
+          item.id === productId ? { ...item, ...updatedProduct } : item,
+        ),
       ),
     );
-    setCart((items) =>
-      items.map((item) =>
-        item.id === productId ? { ...item, ...updatedProduct } : item,
+    dispatch(
+      setCart(
+        cart.map((item) =>
+          item.id === productId ? { ...item, ...updatedProduct } : item,
+        ),
       ),
     );
-    setToastMessage(`${updatedProduct.title} updated`);
+    dispatch(setToastMessage(`${updatedProduct.title} updated`));
     return updatedProduct;
   };
 
@@ -71,63 +78,70 @@ const useProductStoreActions = ({
     }
 
     saveProducts(products.filter((product) => product.id !== productId));
-    setWishlist((items) => items.filter((item) => item.id !== productId));
-    setCart((items) => items.filter((item) => item.id !== productId));
-    setToastMessage(`${productToDelete.title} deleted`);
+    dispatch(setWishlist(wishlist.filter((item) => item.id !== productId)));
+    dispatch(setCart(cart.filter((item) => item.id !== productId)));
+    dispatch(setToastMessage(`${productToDelete.title} deleted`));
   };
 
   const toggleWishlist = (product) => {
     const isWishlisted = wishlist.some((item) => item.id === product.id);
 
-    setWishlist((items) =>
-      isWishlisted
-        ? items.filter((item) => item.id !== product.id)
-        : [...items, product],
+    dispatch(
+      setWishlist(
+        isWishlisted
+          ? wishlist.filter((item) => item.id !== product.id)
+          : [...wishlist, product],
+      ),
     );
 
-    setToastMessage(
-      `${product.title} ${isWishlisted ? "removed from" : "added to"} wishlist`,
+    dispatch(
+      setToastMessage(
+        `${product.title} ${isWishlisted ? "removed from" : "added to"} wishlist`,
+      ),
     );
   };
 
   const addToCart = (product) => {
     const alreadyInCart = cart.some((item) => item.id === product.id);
 
-    setCart((items) => {
-      const existingItem = items.find((item) => item.id === product.id);
-
-      return existingItem
-        ? items.map((item) =>
-            item.id === product.id
-              ? { ...item, quantity: (item.quantity || 1) + 1 }
-              : item,
-          )
-        : [...items, { ...product, quantity: 1 }];
-    });
+    const existingItem = cart.find((item) => item.id === product.id);
+    dispatch(
+      setCart(
+        existingItem
+          ? cart.map((item) =>
+              item.id === product.id
+                ? { ...item, quantity: (item.quantity || 1) + 1 }
+                : item,
+            )
+          : [...cart, { ...product, quantity: 1 }],
+      ),
+    );
 
     if (!alreadyInCart) {
-      setToastMessage(`${product.title} added to cart`);
+      dispatch(setToastMessage(`${product.title} added to cart`));
     }
   };
 
   const incrementCartQuantity = (product) => {
-    setCart((items) =>
-      items.map((item) =>
-        item.id === product.id
-          ? { ...item, quantity: (item.quantity || 1) + 1 }
-          : item,
+    dispatch(
+      setCart(
+        cart.map((item) =>
+          item.id === product.id
+            ? { ...item, quantity: (item.quantity || 1) + 1 }
+            : item,
+        ),
       ),
     );
   };
 
   const removeFromCart = (product) => {
     const alreadyInCart = cart.some((item) => item.id === product.id);
-    setCart((items) =>
-      alreadyInCart ? items.filter((item) => item.id !== product.id) : items,
-    );
+    if (alreadyInCart) {
+      dispatch(setCart(cart.filter((item) => item.id !== product.id)));
+    }
 
     if (alreadyInCart) {
-      setToastMessage(`${product.title} removed from cart`);
+      dispatch(setToastMessage(`${product.title} removed from cart`));
     }
   };
 
@@ -143,11 +157,13 @@ const useProductStoreActions = ({
       return;
     }
 
-    setCart((items) =>
-      items.map((cartItem) =>
-        cartItem.id === product.id
-          ? { ...cartItem, quantity: quantity - 1 }
-          : cartItem,
+    dispatch(
+      setCart(
+        cart.map((cartItem) =>
+          cartItem.id === product.id
+            ? { ...cartItem, quantity: quantity - 1 }
+            : cartItem,
+        ),
       ),
     );
   };
@@ -201,10 +217,10 @@ const useProductStoreActions = ({
     const nextOrders = [order, ...orders];
 
     localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(nextOrders));
-    setOrders(nextOrders);
-    setOrdersError("");
-    setCart([]);
-    setToastMessage(`Order ${order.id} placed`);
+    dispatch(setOrders(nextOrders));
+    dispatch(setOrdersError(""));
+    dispatch(setCart([]));
+    dispatch(setToastMessage(`Order ${order.id} placed`));
     return order;
   };
 

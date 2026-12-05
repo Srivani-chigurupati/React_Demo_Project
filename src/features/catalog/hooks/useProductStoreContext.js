@@ -1,16 +1,14 @@
-import { useContext } from "react";
-import ProductStoreContext from "../contexts/ProductStoreContext";
+import { useDispatch, useSelector } from "react-redux";
+import useProductStoreActions from "./useProductStoreActions";
 
 const useProductStoreContext = () => {
-  const productStore = useContext(ProductStoreContext);
+  const dispatch = useDispatch();
+  const productStore = useSelector((state) => state.productStore);
 
-  if (!productStore) {
-    throw new Error(
-      "useProductStoreContext must be used within a ProductStoreProvider.",
-    );
-  }
-
-  return productStore;
+  return {
+    ...productStore,
+    ...useProductStoreActions({ ...productStore, dispatch }),
+  };
 };
 
 export default useProductStoreContext;

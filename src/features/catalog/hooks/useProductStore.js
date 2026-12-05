@@ -1,18 +1,28 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import { useDispatch, useSelector } from "react-redux";
 import useAuth from "../../auth/hooks/useAuth";
 import getProducts from "../services/ProductService";
-import useProductStoreActions from "./useProductStoreActions";
+import {
+  hydrateUserData,
+  setCartlistError,
+  setError,
+  setLoading,
+  setProducts,
+  setWishlistError,
+  setToastMessage,
+} from "../productStoreSlice";
 import {
   CART_STORAGE_KEY,
   PRODUCTS_STORAGE_KEY,
   WISHLIST_STORAGE_KEY,
   isProductList,
   readSavedCartlist,
-  readSavedOrders,
   readSavedWishlist,
 } from "./productStoreStorage";
 
 export const useProductStore = () => {
+  const dispatch = useDispatch();
+  const productStore = useSelector((state) => state.productStore);
   const { user } = useAuth();
   const wishlistStorageKey =
     user?.id != null
@@ -20,64 +30,137 @@ export const useProductStore = () => {
       : null;
   const cartStorageKey =
     user?.id != null ? `${CART_STORAGE_KEY}-user-${user.id}` : null;
-  const [products, setProducts] = useState([]);
-  const [initialWishlist] = useState(() =>
-    readSavedWishlist(wishlistStorageKey),
-  );
-  const [initialCartlist] = useState(() => readSavedCartlist(cartStorageKey));
-  const [wishlist, setWishlist] = useState(initialWishlist.wishlist);
-  const [wishlistError, setWishlistError] = useState(initialWishlist.error);
-  const [cartlistError, setCartlistError] = useState(initialCartlist.error);
-  const [cart, setCart] = useState(initialCartlist.cartlist);
-  const persistedWishlist = useRef(wishlist);
-  const persistedCartlist = useRef(cart);
-  const [initialOrders] = useState(readSavedOrders);
-  const [orders, setOrders] = useState(initialOrders.orders);
-  const [ordersError, setOrdersError] = useState(initialOrders.error);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [toastMessage, setToastMessage] = useState("");
+  const persistedWishlist = useRef({ storageKey: null, items: null });
+  const persistedCartlist = useRef({ storageKey: null, items: null });
+  const pendingUserData = useRef(null);
 
   useEffect(() => {
-    if (!toastMessage) {
+    if (!productStore.toastMessage) {
       return undefined;
     }
 
-    const timeoutId = setTimeout(() => setToastMessage(""), 3000);
+    const timeoutId = setTimeout(() => dispatch(setToastMessage("")), 3000);
     return () => clearTimeout(timeoutId);
-  }, [toastMessage]);
+  }, [dispatch, productStore.toastMessage]);
 
   useEffect(() => {
-    if (!wishlistStorageKey || persistedWishlist.current === wishlist) {
+    if (
+      !wishlistStorageKey ||
+      persistedWishlist.current.storageKey !== wishlistStorageKey
+    ) {
+      return;
+    }
+
+    const pending = pendingUserData.current;
+    if (pending && pending.wishlistStorageKey === wishlistStorageKey) {
+      if (
+        pending.wishlist !== productStore.wishlist ||
+        pending.cart !== productStore.cart
+      ) {
+        return;
+      }
+      pendingUserData.current = null;
+    }
+
+    if (persistedWishlist.current.items === productStore.wishlist) {
       return;
     }
 
     try {
-      localStorage.setItem(wishlistStorageKey, JSON.stringify(wishlist));
-      persistedWishlist.current = wishlist;
-      setWishlistError("");
+      localStorage.setItem(
+        wishlistStorageKey,
+        JSON.stringify(productStore.wishlist),
+      );
+      persistedWishlist.current = {
+        storageKey: wishlistStorageKey,
+        items: productStore.wishlist,
+      };
+      dispatch(setWishlistError(""));
     } catch (err) {
-      setWishlistError(
-        err instanceof Error ? err.message : "Could not save wishlist.",
+      dispatch(
+        setWishlistError(
+          err instanceof Error ? err.message : "Could not save wishlist.",
+        ),
       );
     }
-  }, [wishlist, wishlistStorageKey]);
+  }, [
+    dispatch,
+    productStore.cart,
+    productStore.wishlist,
+    wishlistStorageKey,
+  ]);
 
   useEffect(() => {
-    if (!cartStorageKey || persistedCartlist.current === cart) {
+    if (
+      !cartStorageKey ||
+      persistedCartlist.current.storageKey !== cartStorageKey
+    ) {
+      return;
+    }
+
+    const pending = pendingUserData.current;
+    if (pending && pending.cartStorageKey === cartStorageKey) {
+      if (
+        pending.wishlist !== productStore.wishlist ||
+        pending.cart !== productStore.cart
+      ) {
+        return;
+      }
+      pendingUserData.current = null;
+    }
+
+    if (persistedCartlist.current.items === productStore.cart) {
       return;
     }
 
     try {
-      localStorage.setItem(cartStorageKey, JSON.stringify(cart));
-      persistedCartlist.current = cart;
-      setCartlistError("");
+      localStorage.setItem(cartStorageKey, JSON.stringify(productStore.cart));
+      persistedCartlist.current = {
+        storageKey: cartStorageKey,
+        items: productStore.cart,
+      };
+      dispatch(setCartlistError(""));
     } catch (err) {
-      setCartlistError(
-        err instanceof Error ? err.message : "Could not save cartlist.",
+      dispatch(
+        setCartlistError(
+          err instanceof Error ? err.message : "Could not save cartlist.",
+        ),
       );
     }
-  }, [cart, cartStorageKey]);
+  }, [
+    cartStorageKey,
+    dispatch,
+    productStore.cart,
+    productStore.wishlist,
+  ]);
+
+  useEffect(() => {
+    const savedWishlist = readSavedWishlist(wishlistStorageKey);
+    const savedCartlist = readSavedCartlist(cartStorageKey);
+
+    persistedWishlist.current = {
+      storageKey: wishlistStorageKey,
+      items: savedWishlist.wishlist,
+    };
+    persistedCartlist.current = {
+      storageKey: cartStorageKey,
+      items: savedCartlist.cartlist,
+    };
+    pendingUserData.current = {
+      wishlistStorageKey,
+      cartStorageKey,
+      wishlist: savedWishlist.wishlist,
+      cart: savedCartlist.cartlist,
+    };
+    dispatch(
+      hydrateUserData({
+        wishlist: savedWishlist.wishlist,
+        wishlistError: savedWishlist.error,
+        cart: savedCartlist.cartlist,
+        cartlistError: savedCartlist.error,
+      }),
+    );
+  }, [cartStorageKey, dispatch, wishlistStorageKey]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -90,54 +173,30 @@ export const useProductStore = () => {
           if (!isProductList(parsedProducts)) {
             throw new Error("Saved products data is invalid.");
           }
-          setProducts(parsedProducts);
+          dispatch(setProducts(parsedProducts));
           return;
         }
 
         const loadedProducts = await getProducts(controller.signal);
-        setProducts(loadedProducts);
+        dispatch(setProducts(loadedProducts));
       } catch (err) {
         if (!controller.signal.aborted) {
-          setError(
-            err instanceof Error ? err.message : "Could not load products",
+          dispatch(
+            setError(
+              err instanceof Error ? err.message : "Could not load products",
+            ),
           );
         }
       } finally {
         if (!controller.signal.aborted) {
-          setLoading(false);
+          dispatch(setLoading(false));
         }
       }
     };
 
     loadProducts();
     return () => controller.abort();
-  }, []);
+  }, [dispatch]);
 
-  const actions = useProductStoreActions({
-    products,
-    setProducts,
-    wishlist,
-    setWishlist,
-    cart,
-    setCart,
-    orders,
-    ordersError,
-    setOrders,
-    setOrdersError,
-    setToastMessage,
-  });
-
-  return {
-    products,
-    wishlist,
-    wishlistError,
-    cart,
-    cartlistError,
-    orders,
-    ordersError,
-    loading,
-    error,
-    toastMessage,
-    ...actions,
-  };
+  return productStore;
 };

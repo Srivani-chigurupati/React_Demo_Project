@@ -1,5 +1,12 @@
 # React + Vite
 
+## State management
+
+Application catalog, wishlist, cart, and order state is managed with Redux
+Toolkit. The store is configured in `src/app/store.js`, and React components
+connect through React-Redux. Wishlist and cart data remain persisted per user
+in local storage.
+
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
 Currently, two official plugins are available:
